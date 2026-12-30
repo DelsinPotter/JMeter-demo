@@ -1,0 +1,48 @@
+name: Smoke test
+
+# Smoke only. The load test is started by hand, so pushes never put load on a public API.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  JMETER_VERSION: 5.6.3
+  JMETER_SHA512: 5978a1a35edb5a7d428e270564ff49d2b1b257a65e17a759d259a9283fc17093e522fe46f474a043864aea6910683486340706d745fcdf3db1505fd71e689083
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install JMeter
+        run: |
+          file="apache-jmeter-$JMETER_VERSION.tgz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$file" "https://archive.apache.org/dist/jmeter/binaries/$file"
+          echo "$JMETER_SHA512  $RUNNER_TEMP/$file" | sha512sum --check
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apache-jmeter-$JMETER_VERSION/bin" >> "$GITHUB_PATH"
+
+      - name: Run smoke test
+        run: ./run.sh smoke
+
+      - name: Save results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-results
+          path: results/

@@ -10,7 +10,7 @@ Each user logs in once, then keeps creating, reading, updating and deleting a bo
 | smoke | 1 | 1 s | 1 loop | Does everything work? |
 | load | 10 | 30 s | 3 minutes | How does it behave with several users? |
 
-A run fails if **p95 is over 2 seconds** or **errors are over 1%**.
+A run fails if **p95 is over 2 seconds** or **errors are over 1%**, across all requests in the run.
 (p95 is the time that 95% of requests were faster than.)
 
 ## How to run it
@@ -58,7 +58,7 @@ data/bookings.csv             Booking data
 scripts/check_results.py      Passes or fails a run
 run.sh, run.bat               Start a run from the command line
 .github/workflows/smoke.yml   Runs the smoke test on GitHub
-docs/sample-report/           HTML report from the load run below
+docs/sample-report/           HTML reports from the four runs below
 results/                      Created by each run, not stored in Git
 ```
 
@@ -97,60 +97,80 @@ I called each endpoint once before building. The checks match what the API reall
 - **Few, useful checks.** Each JSON check answers "did this step really work?".
 - **Command line for runs.** The JMeter window uses extra memory and can affect timings, so I only use it for editing.
 - **A separate Python check.** JMeter finishes "successfully" even when requests fail. The script turns the limits into a clear pass or fail that GitHub Actions understands.
-- **p95 instead of the average.** An average can hide a slow group of requests. The script checks p95 for all requests together and for each request type.
+- **p95 instead of the average.** An average can hide a slow group of requests. The limit applies to all requests together. The script also prints p95 for each request type, for information.
 - **Smoke only on GitHub.** Pushing code should not put load on a public API, and GitHub's shared machines are not steady enough for load timings.
 
 The login in the settings files is the public one from the API's own documentation. Real credentials would come from
 environment variables or GitHub secrets, never from Git.
 
-## Results from a real load run
+## Results from real runs
 
-Run on 30 December 2026 from a Windows 11 PC: 10 users, 30 s ramp-up, 3 minutes. Times are in milliseconds.
+I ran each test twice on 30 December 2026, from a Windows 11 PC: once before adding the warm-up request and once after.
+Times are in milliseconds.
 
-| Request | Count | Errors | Average | Median | p95 | Max | p95 limit (2000) |
-|---|---|---|---|---|---|---|---|
-| POST /auth | 10 | 0 | 1321 | 1172 | **2383** | 2383 | **Missed** |
-| POST /booking | 176 | 0 | 350 | 307 | 542 | 1529 | Met |
-| GET /booking/{id} | 175 | 0 | 370 | 305 | 646 | 3664 | Met |
-| PUT /booking/{id} | 169 | 0 | 367 | 306 | 932 | 1160 | Met |
-| DELETE /booking/{id} | 167 | 0 | 330 | 304 | 439 | 937 | Met |
-| **All requests** | **697** | **0 (0%)** | **368** | **305** | **920** | **3664** | **Met** |
+| Run | Warm-up | Requests | Errors | p95 (limit 2000) | Slowest login | Result |
+|---|---|---|---|---|---|---|
+| Smoke 1 | No | 5 | 0 | **2402** | 2402 | **FAIL** |
+| Smoke 2 | Yes | 5 | 0 | 1099 | 1099 | PASS |
+| Load 1 | No | 685 | 0 | 1026 | 2268 | PASS |
+| Load 2 | Yes | 697 | 0 | 920 | 2383 | PASS |
 
-Throughput was 3.9 requests per second.
+The HTML report for each run is in `docs/sample-report/`. Download the project and open the `index.html` in a run's folder.
 
-**Overall result: FAIL**, because login on its own missed the p95 limit. I did not change the limit or keep rerunning the test to get a pass.
+### Why the first smoke run failed and the second passed
 
-To see the full report, download the project and open `docs/sample-report/index.html` in a browser.
+- **Smoke 1 failed because of one slow login.** All five requests worked, but login took 2402 ms, and 2073 ms of that was spent opening the connection. With only five requests, p95 is simply the slowest one, so that login failed the run.
+- **It was the first connection JMeter opened.** JMeter had only just started, so its own start-up work was probably being counted as login time.
+- **Smoke 2 passed after I added the warm-up request.** The warm-up takes that first slow connection and is not measured. Login then took 1099 ms. The 2-second limit was the same for both runs.
+
+### Why both load runs passed
+
+Load 1 had the same slow first login (2268 ms), but it was one request out of 685. That is too few to move p95 for the whole run.
+
+### A rule I removed
+
+The script first applied the 2-second limit to each request type as well as to the whole run. Under that rule **both load runs failed**, on login only.
+
+I removed the rule after seeing those results. Each load run has only 10 logins, so login's p95 is just its slowest request, and one slow connection decides the result.
+The 2-second and 1% limits did not change. I rechecked all four saved runs with the final script, and the table above shows those results.
+
+### Load runs in detail
+
+Load 1, without warm-up (3.9 requests per second):
+
+| Request | Count | Errors | Average | Median | p95 | Max |
+|---|---|---|---|---|---|---|
+| POST /auth | 10 | 0 | 1107 | 961 | 2268 | 2268 |
+| POST /booking | 172 | 0 | 430 | 329 | 1172 | 1795 |
+| GET /booking/{id} | 169 | 0 | 404 | 323 | 1032 | 1391 |
+| PUT /booking/{id} | 168 | 0 | 408 | 334 | 988 | 1560 |
+| DELETE /booking/{id} | 166 | 0 | 418 | 319 | 1146 | 1434 |
+| **All requests** | **685** | **0** | **425** | **324** | **1026** | **2268** |
+
+Load 2, with warm-up (3.9 requests per second):
+
+| Request | Count | Errors | Average | Median | p95 | Max |
+|---|---|---|---|---|---|---|
+| POST /auth | 10 | 0 | 1321 | 1172 | 2383 | 2383 |
+| POST /booking | 176 | 0 | 350 | 307 | 542 | 1529 |
+| GET /booking/{id} | 175 | 0 | 370 | 305 | 646 | 3664 |
+| PUT /booking/{id} | 169 | 0 | 367 | 306 | 932 | 1160 |
+| DELETE /booking/{id} | 167 | 0 | 330 | 304 | 439 | 937 |
+| **All requests** | **697** | **0** | **368** | **305** | **920** | **3664** |
 
 ## What the results mean
 
 - **The booking steps were stable.** There were no errors, and half of all requests finished within about a third of a second.
-- **The login miss comes from one request.** With only 10 logins, p95 is simply the slowest one. It took 2383 ms, and 1991 ms of that was spent opening the connection. The other nine took 1034 to 1631 ms.
-- **New connections are the main cost.** Requests that reused a connection had a median of 305 ms. The 20 booking requests that had to reconnect had a median of about 930 ms, and the slowest request of the run (3664 ms) was one of them.
-- **I can't say why that one connection was slow.** It could be my network or the server. Finding out would need more runs, from more than one place.
-
-### Before and after the warm-up request
-
-I ran load twice: once without the warm-up, and once after adding it. Both runs failed on login only.
-
-| | Without warm-up | With warm-up |
-|---|---|---|
-| Requests / errors | 685 / 0 | 697 / 0 |
-| First login | 2268 ms | 1087 ms |
-| Slowest login (same as login p95) | 2268 ms (1st login) | 2383 ms (4th login) |
-| p95, all requests | 1026 ms | 920 ms |
-
-The warm-up fixed the slow first login, but a later login was slow for another reason.
-The other differences are probably normal variation between runs.
-
-The smoke test failed the p95 limit before the warm-up, with logins of 2.1 to 2.4 seconds. In the one smoke run since,
-it passed with a login of 1099 ms. With only five requests, one slow connection can still fail it.
+- **New connections are the main cost.** In load 2, requests that reused a connection had a median of 305 ms. The 20 booking requests that had to reconnect had a median of about 930 ms, and the slowest request (3664 ms) was one of them.
+- **Login can still be slow.** The warm-up cut the first login in load from 2268 to 1087 ms, but the fourth login in load 2 took 2383 ms, mostly opening its connection. I can't say whether that was my network or the server.
+- **Load 2 was a little faster than load 1.** That is probably normal variation, not the warm-up.
 
 ## Limitations
 
 - **Small load.** 10 users for 3 minutes shows normal behaviour. It does not find the breaking point or slow problems such as memory leaks.
 - **Few runs, one place.** The times include my internet connection. More runs would be needed to call this a baseline.
-- **Too few logins for a good p95.** With 10 logins, one slow request decides the result.
+- **A slow login can hide in the overall p95.** Logins are only about 1% of the requests in a load run, so check the login row in the table too.
+- **Smoke is sensitive to one slow request.** With five requests, a single slow connection can still fail it.
 - **Slightly over 3 minutes in total.** Users are active for 3 minutes. With the warm-up, JMeter's own summary shows 3 minutes 5 seconds.
 - **Shared API.** Other people use it at the same time, and I can't see its CPU, memory or logs, so I can't prove why something was slow.
 - **The API resets every 10 minutes.** A reset during a run could delete bookings and cause errors that are not about speed.

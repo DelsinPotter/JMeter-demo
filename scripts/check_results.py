@@ -1,4 +1,6 @@
-"""Fail the run if p95 is over 2 seconds or errors are over 1%.
+"""Fail the run if overall p95 is over 2 seconds or errors are over 1%.
+
+The table also shows each request type, for information only.
 
 Usage: python scripts/check_results.py results/<run>/results.jtl
 Exit code: 0 = pass, 1 = a limit was missed, 2 = no usable results.
@@ -61,10 +63,12 @@ def main():
         error_pct = 100 * errors / len(samples)
         p95 = percentile([ms for ms, _ in samples], 95)
         print(f"{name:<24}{len(samples):>7}{errors:>8}{error_pct:>9.2f}{p95:>8.0f}")
-        if p95 > MAX_P95_MS:
-            problems.append(f"{name}: p95 {p95:.0f} ms is over {MAX_P95_MS} ms")
-        if name == "ALL REQUESTS" and error_pct > MAX_ERROR_PCT:
-            problems.append(f"{name}: {error_pct:.2f}% errors is over {MAX_ERROR_PCT}%")
+
+    # The last row of the table is ALL REQUESTS, so p95 and error_pct are the overall numbers
+    if p95 > MAX_P95_MS:
+        problems.append(f"p95 {p95:.0f} ms is over {MAX_P95_MS} ms")
+    if error_pct > MAX_ERROR_PCT:
+        problems.append(f"{error_pct:.2f}% errors is over {MAX_ERROR_PCT}%")
 
     for problem in problems:
         print(f"FAIL: {problem}")

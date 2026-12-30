@@ -28,7 +28,7 @@ I used Java 21 and Python 3.14.
 ./run.sh load
 ```
 
-Each run creates a new folder such as `results/load_20261230-143210/`, which contains:
+Each run creates a new folder such as `results/load_20261230-144250/`, which contains:
 
 - `report/index.html`: the HTML report
 - `results.jtl`: one line per request
@@ -72,6 +72,8 @@ results/                      Created by each run, not stored in Git
 | 04 Update Booking | `PUT /booking/{id}` | 200 | the price is the new one |
 | 05 Delete Booking | `DELETE /booking/{id}` | 201 | none, the reply is plain text |
 
+Before the users start, one warm-up request (`GET /ping`) runs. It is left out of the results if it works, and shows up as an error if it fails.
+
 - If login fails, that user stops.
 - If create fails, the user skips get, update and delete, and starts the next loop.
 
@@ -86,6 +88,7 @@ I called each endpoint once before building. The checks match what the API reall
 ## Why I made these choices
 
 - **One test plan, two settings files.** Smoke and load run exactly the same steps. Only the numbers change, so there is no second plan to keep in sync.
+- **A warm-up request.** The first connection JMeter opens is slow because JMeter itself has just started. That is not the API's speed, so it is not measured. Each user's own login connection still is.
 - **Log in once per user.** Real users don't log in before every action, and doing so would make login look busier than it is.
 - **Booking ID from the create response.** Each user only touches bookings they made, so users don't get in each other's way.
 - **One Transaction Controller per step.** The report shows business steps by name. With one request per step the times match the request times, but a step can grow later without changing the report.
@@ -106,37 +109,49 @@ Run on 30 December 2026 from a Windows 11 PC: 10 users, 30 s ramp-up, 3 minutes.
 
 | Request | Count | Errors | Average | Median | p95 | Max | p95 limit (2000) |
 |---|---|---|---|---|---|---|---|
-| POST /auth | 10 | 0 | 1107 | 961 | **2268** | 2268 | **Missed** |
-| POST /booking | 172 | 0 | 430 | 329 | 1172 | 1795 | Met |
-| GET /booking/{id} | 169 | 0 | 404 | 323 | 1032 | 1391 | Met |
-| PUT /booking/{id} | 168 | 0 | 408 | 334 | 988 | 1560 | Met |
-| DELETE /booking/{id} | 166 | 0 | 418 | 319 | 1146 | 1434 | Met |
-| **All requests** | **685** | **0 (0%)** | **425** | **324** | **1026** | **2268** | **Met** |
+| POST /auth | 10 | 0 | 1321 | 1172 | **2383** | 2383 | **Missed** |
+| POST /booking | 176 | 0 | 350 | 307 | 542 | 1529 | Met |
+| GET /booking/{id} | 175 | 0 | 370 | 305 | 646 | 3664 | Met |
+| PUT /booking/{id} | 169 | 0 | 367 | 306 | 932 | 1160 | Met |
+| DELETE /booking/{id} | 167 | 0 | 330 | 304 | 439 | 937 | Met |
+| **All requests** | **697** | **0 (0%)** | **368** | **305** | **920** | **3664** | **Met** |
 
 Throughput was 3.9 requests per second.
 
-**Overall result: FAIL**, because login on its own missed the p95 limit. I did not change the limit or rerun the test to get a pass.
+**Overall result: FAIL**, because login on its own missed the p95 limit. I did not change the limit or keep rerunning the test to get a pass.
 
 To see the full report, download the project and open `docs/sample-report/index.html` in a browser.
 
 ## What the results mean
 
 - **The booking steps were stable.** There were no errors, and half of all requests finished within about a third of a second.
-- **The login miss comes from one request.** With only 10 logins, p95 is simply the slowest one. It took 2268 ms, and 1919 ms of that was spent opening the connection. The other nine took 934 to 1172 ms.
-- **That slow login was the first connection of the run.** The same thing happened in the smoke runs, where opening the first connection took about 2 seconds. The likely cause is JMeter starting up cold, not the login endpoint, but I have not proved that.
-- **New connections are the main cost.** Requests that reused a connection had a median of 323 ms. The 20 booking requests that had to reconnect had a median of 1092 ms.
-- **Some slow requests came from waiting on the server or network.** 22 of the 655 requests that reused a connection still took over 1 second.
+- **The login miss comes from one request.** With only 10 logins, p95 is simply the slowest one. It took 2383 ms, and 1991 ms of that was spent opening the connection. The other nine took 1034 to 1631 ms.
+- **New connections are the main cost.** Requests that reused a connection had a median of 305 ms. The 20 booking requests that had to reconnect had a median of about 930 ms, and the slowest request of the run (3664 ms) was one of them.
+- **I can't say why that one connection was slow.** It could be my network or the server. Finding out would need more runs, from more than one place.
 
-### The smoke test currently fails its p95 limit
+### Before and after the warm-up request
 
-In every smoke run on my PC, all five requests worked but login took 2.1 to 2.4 seconds, so the run was marked as failed.
-With five requests, p95 is just the slowest one, which is always that first connection.
-A fair fix would be a warm-up request before measuring starts. I have left it as it is so the result stays honest.
+I ran load twice: once without the warm-up, and once after adding it. Both runs failed on login only.
+
+| | Without warm-up | With warm-up |
+|---|---|---|
+| Requests / errors | 685 / 0 | 697 / 0 |
+| First login | 2268 ms | 1087 ms |
+| Slowest login (same as login p95) | 2268 ms (1st login) | 2383 ms (4th login) |
+| p95, all requests | 1026 ms | 920 ms |
+
+The warm-up fixed the slow first login, but a later login was slow for another reason.
+The other differences are probably normal variation between runs.
+
+The smoke test failed the p95 limit before the warm-up, with logins of 2.1 to 2.4 seconds. In the one smoke run since,
+it passed with a login of 1099 ms. With only five requests, one slow connection can still fail it.
 
 ## Limitations
 
 - **Small load.** 10 users for 3 minutes shows normal behaviour. It does not find the breaking point or slow problems such as memory leaks.
-- **One run, one place.** The times include my internet connection. Several runs would be needed to call this a baseline.
+- **Few runs, one place.** The times include my internet connection. More runs would be needed to call this a baseline.
+- **Too few logins for a good p95.** With 10 logins, one slow request decides the result.
+- **Slightly over 3 minutes in total.** Users are active for 3 minutes. With the warm-up, JMeter's own summary shows 3 minutes 5 seconds.
 - **Shared API.** Other people use it at the same time, and I can't see its CPU, memory or logs, so I can't prove why something was slow.
 - **The API resets every 10 minutes.** A reset during a run could delete bookings and cause errors that are not about speed.
 - **Delete is only checked by status.** The test does not request the booking again to confirm it is gone.

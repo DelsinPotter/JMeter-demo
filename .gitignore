@@ -1,0 +1,10 @@
+# Raw results, logs and generated reports (one curated report lives in docs/sample-report)
+/results/
+*.jtl
+*.log
+
+# Python and editor files
+__pycache__/
+.vscode/
+.idea/
+.claude/

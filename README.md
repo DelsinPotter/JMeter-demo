@@ -59,6 +59,7 @@ scripts/check_results.py      Passes or fails a run
 run.sh, run.bat               Start a run from the command line
 .github/workflows/smoke.yml   Runs the smoke test on GitHub
 docs/sample-report/           HTML reports from the four runs below
+PROMPT.md                     The brief this project was built from
 results/                      Created by each run, not stored in Git
 ```
 

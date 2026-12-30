@@ -178,4 +178,4 @@ Load 2, with warm-up (3.9 requests per second):
 - **The API resets every 10 minutes.** A reset during a run could delete bookings and cause errors that are not about speed.
 - **Delete is only checked by status.** The test does not request the booking again to confirm it is gone.
 - **Transaction rows in the report.** When time runs out, JMeter adds a few empty 0 ms transaction rows (9 in this run). For exact numbers use the request rows, as the table above and the Python script do.
-- **The GitHub workflow has not run yet.** It will run for the first time when this project is pushed.
+- **GitHub timings can't be compared with mine.** The smoke test passed there on its first push, but on a different machine and network.

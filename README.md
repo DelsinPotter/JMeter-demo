@@ -105,7 +105,8 @@ environment variables or GitHub secrets, never from Git.
 
 ## Results from real runs
 
-I ran each test twice on 30 December 2026, from a Windows 11 PC: once before adding the warm-up request and once after.
+These runs are from 30 December 2026, on a Windows 11 PC: one of each before adding the warm-up request and one of each after.
+I also did a few short smoke runs to test the framework itself, for example with a wrong password or a broken assertion. They are not listed here.
 Times are in milliseconds.
 
 | Run | Warm-up | Requests | Errors | p95 (limit 2000) | Slowest login | Result |
